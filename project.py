@@ -26,7 +26,6 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# --- قاموس الترجمة الكامل (عربي / إنجليزي) ---
 TEXTS = {
     "ar": {
         "dir": "rtl",
@@ -265,7 +264,6 @@ if "lang" not in st.session_state:
 
 t = TEXTS[st.session_state.lang]
 
-# --- Fintech Dark UI CSS + خط Cairo و Inter ---
 st.markdown(
     f"""
     <style>
@@ -293,7 +291,6 @@ st.markdown(
         direction: {t['dir']};
     }}
 
-    /* حواف دائرية 12px لجميع المدخلات والأزرار والكروت */
     div[data-baseweb="input"],
     div[data-baseweb="select"] > div,
     .stNumberInput input,
@@ -326,7 +323,6 @@ st.markdown(
         transform: translateY(-1px);
     }}
 
-    /* كروت المصاريف Fintech Card */
     .expense-card {{
         background-color: #1E293B;
         border: 1px solid rgba(255, 255, 255, 0.08);
@@ -388,7 +384,6 @@ st.markdown(
 )
 
 
-# --- 1. جلب أسعار الصرف اللحظية بالنسبة لأي عملة أساسية ---
 @st.cache_data(ttl=3600)
 def get_live_rates(base_currency="EGP"):
     defaults = {
@@ -416,7 +411,6 @@ def get_live_rates(base_currency="EGP"):
     return fallback
 
 
-# --- 2. محرك قراءة الفواتير الذكي (OCR + Cache) ---
 @st.cache_resource
 def load_ocr_engine():
     return RapidOCR()
@@ -470,7 +464,6 @@ def extract_receipt_bytes(image_bytes):
         return "", 0.0
 
 
-# --- 2.5 تحليل النص الصوتي ---
 def parse_voice_text(text, members):
     split_match = re.split(r"(?:\s+لـ?\s*|\s+على\s+|\s+عشان\s+|\bل(?=[أ-ي])|\s+for\s+)", text, flags=re.IGNORECASE)
     payer_part = split_match[0]
@@ -521,17 +514,15 @@ def parse_voice_text(text, members):
     return clean_title, total_amount, detected_payers, detected_participants
 
 
-# --- 2.8 تسريع حساب التسوية بالكاش ---
 @st.cache_data(show_spinner=False)
-def cached_settlement(balances_items, pref_tuple, block_tuple, expenses_json, require_approval):
+def cached_settlement(balances_items, pref_tuple, block_tuple, expenses_json):
     balances = dict(balances_items)
     expenses = json.loads(expenses_json)
-    trad_tx = traditional_settle(expenses, require_approval=require_approval)
+    trad_tx = traditional_settle(expenses)
     smart_tx, explored, algo_used = a_star_settle(balances, list(pref_tuple), list(block_tuple))
     return trad_tx, smart_tx
 
 
-# --- 3. إدارة الغرف والتخزين الآمن ---
 def get_room_file(room_code):
     safe_code = re.sub(r"[^a-zA-Z0-9_-]", "", room_code.strip()) or "TRIP1"
     return f"room_{safe_code.upper()}.json"
@@ -624,14 +615,12 @@ def is_member_used(member_name):
     return False
 
 
-# تهيئة الحالة
 if "room_code" not in st.session_state:
     st.session_state.room_code = "TRIP1"
     st.session_state.unlocked_rooms = set()
     st.session_state.editing_exp_idx = None
     sync_session_from_room("TRIP1")
 
-# --- الشريط الجانبي (يحتوي على زرار اللغة فقط) ---
 with st.sidebar:
     if st.button(t["lang_btn"], key="side_lang_btn", use_container_width=True):
         st.session_state.lang = "en" if st.session_state.lang == "ar" else "ar"
@@ -767,7 +756,6 @@ with st.sidebar:
             save_room_data(st.session_state.room_code)
             st.rerun()
 
-# --- رأس الصفحة ---
 base_curr = st.session_state.base_currency
 live_rates = get_live_rates(base_curr)
 
@@ -778,7 +766,6 @@ if len(st.session_state.members) < 2:
     st.info(t["need_2"])
     st.stop()
 
-# --- الشاشة الرئيسية ---
 col1, col2 = st.columns([1.15, 1.15])
 
 with col1:
@@ -797,7 +784,6 @@ with col1:
 
         ocr_title, ocr_amount = edit_data.get("title", ""), float(edit_data.get("amount", 100.0))
 
-        # تبويبات مدمجة (يدوي / صوتي / صورة فاتورة) والكاميرا لا تفتح إلا عند اختيارها
         if not is_editing:
             m_manual, m_voice, m_receipt = st.tabs([t["mode_manual"], t["mode_voice"], t["mode_receipt"]])
             with m_manual:
@@ -925,7 +911,6 @@ with col1:
                     st.query_params.clear()
                     st.rerun()
 
-        # العملة وسعر التحويل في سطر واحد مضغوط
         c_curr, c_rate = st.columns([1, 2])
         default_curr_idx = curr_options.index(edit_data.get("currency", base_curr)) if edit_data.get("currency", base_curr) in curr_options else 0
         currency = c_curr.selectbox(t["currency"], curr_options, index=default_curr_idx)
@@ -962,7 +947,6 @@ with col1:
         split_mode = split_keys[list(split_labels.values()).index(selected_split_label)]
 
         with st.form("add_exp_form", clear_on_submit=not is_editing):
-            # أهم خانتين (وصف الفاتورة والمبلغ الإجمالي) في أول الفورم من فوق
             c_top1, c_top2 = st.columns([1.4, 1])
             title = c_top1.text_input(t["bill_desc"], value=ocr_title)
 
@@ -1121,7 +1105,6 @@ with col1:
                 else:
                     st.error(t["err_self_transfer"])
 
-# --- العمود الثاني: سجل المصاريف بكروت Fintech ---
 with col2:
     st.subheader(t["log_header"].format(n=len(st.session_state.expenses)))
     if not st.session_state.expenses and not st.session_state.partial_payments:
@@ -1176,13 +1159,11 @@ with col2:
 
 st.divider()
 
-# --- 3. قسم الحساب والتسوية النهائية ---
 if st.session_state.expenses:
     balances = calculate_balances(
         st.session_state.members,
         st.session_state.expenses,
         st.session_state.partial_payments,
-        require_approval=st.session_state.require_approval,
     )
 
     st.subheader(t["status_header"].format(curr=base_curr))
@@ -1207,7 +1188,6 @@ if st.session_state.expenses:
             pref_tuple,
             block_tuple,
             expenses_json,
-            st.session_state.require_approval,
         )
         saved = max(0, len(trad_tx) - len(smart_tx))
         pct = round((saved / len(trad_tx)) * 100, 1) if trad_tx else 0
